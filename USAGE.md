@@ -19,6 +19,7 @@
 3. **上游依赖源码与工具链**：
    - `xnu-12377`（HakiOS 补丁版）与 iOS 16.5 SDK、`xnu-clang`、`ldid`、`pacstrip`
    - `ios-hyper`（HakiOS 用户态/视频/蓝牙组件）与 `UniXNU` / `Mu-Silicium` UEFI 框架
+   - **GPU 驱动（Mesa Turnip A8XX + `metal2vulkan` / `HakiosMetal`）**：按上游交叉编译 `libvulkan_freedreno.dylib` 与 `HakiosMetal`，放到 `$XUN_ROOT/build/d71b-ext/obj/`（`build_system_d81.py` 打包系统卷时会自动装入 `/hakios/lib/` 并链接到 `/System/Library/Extensions/HakiosMetal.bundle`）
    - FFmpeg `n7.1`（交叉编译 `h264`/`hevc` 静态库供 `libhakios-videodec.dylib` 使用）
    - Apple ID / App Store 所需的 Redwood 组件（可参考 [GIT-LINCC/nx789j-hakios-ios26](https://github.com/GIT-LINCC/nx789j-hakios-ios26) 构建 `libredwood26_store.dylib`、`redwood_anisetted`、`redwood_nacd`、`redwood_fpdec`、`libhakios-kcfix.dylib`、`libredwood26_fp.dylib`）
 4. **从本机原厂固件提取的设备侧文件**：

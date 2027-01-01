@@ -60,7 +60,13 @@
 
 ---
 
-## 五、致谢（Credits）
+## 五、构建与使用指南
+
+完整的环境准备、构建步骤、临时引导方法、USB 实时日志抓取与日常使用说明请见：👉 **[USAGE.md](USAGE.md)**
+
+---
+
+## 六、致谢（Credits）
 
 - [UniXNU](https://github.com/UniXNU/UniXNU) 及其各设备社区仓库（`UniXNU-uke`、`UniXNU-sheng`、`UniXNU-fairlady` 等）
 - HakiOS (`ios-hyper`) 与 [nx789j-hakios-ios26](https://github.com/GIT-LINCC/nx789j-hakios-ios26)

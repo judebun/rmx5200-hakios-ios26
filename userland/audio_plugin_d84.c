@@ -70,7 +70,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "../../build/ios-hyper/userland/userland/src/board/audio.h"
+#include "board/audio.h"
 
 /* ---- the AudioServerPlugIn interface (macOS: CoreAudio/AudioServerPlugIn.h, AudioHardwareBase.h) ---- */
 
@@ -311,7 +311,7 @@ say(const char *format, ...)
  * denominator, each "x * 3" a multiplication, the two doubles the real frequency and its inverse -- all of an image or
  * none of it (every word is checked first: another build is left alone, and the log says so). Boot-arg hal_tb=0: not done.
  */
-#include "../../build/ios-hyper/components/audio/hostclock_24A437.h"
+#include "hostclock_24A437.h"
 
 #define HOSTCLOCK_WORDS(a)      a, sizeof(a) / sizeof(a[0])
 static const struct {

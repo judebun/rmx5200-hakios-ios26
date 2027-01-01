@@ -151,7 +151,7 @@ echo "=== 2i. libhakios-sbbt.dylib (SpringBoard Control Center Bluetooth button)
 finalize_macho "$OUT/libhakios-sbbt.dylib"
 
 echo "=== 2j. HakiosAudio (AudioServerPlugIn HAL bundle for /dev/hakios-audio, D84 r6 19.2MHz scanner) ==="
-"${DYN[@]}" -DHAKIOS_IOS27 -bundle -framework CoreFoundation \
+"${DYN[@]}" -DHAKIOS_IOS27 -I"$B/ios-hyper/userland/userland/src" -I"$B/ios-hyper/components/audio" -bundle -framework CoreFoundation \
     -o "$OUT/HakiosAudio" \
     "$UL/audio_plugin_d84.c"
 finalize_macho "$OUT/HakiosAudio"

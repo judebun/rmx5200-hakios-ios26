@@ -38,8 +38,8 @@ for req in (
     out / "adt-meta.json",
     out / "root.img",
     B / "host/lafa-d76g/UFSDxe.efi",
-    here / "d77_syms.h",
-    here.parent / "d71b/d71b_hashes.h",
+    out / "d77_syms.h",
+    d68 / "d71b_hashes.h",
     d68 / "D68Psci.S",
     d68 / "d68_usb.inc",
 ):
@@ -106,8 +106,8 @@ sha_src = (
     .replace("memset(ctx->data, 0, 56)", "ZeroMem(ctx->data, 56)")
     .replace("(data[j] << 24)", "((WORD)data[j] << 24)")
 )
-hashes_src = (here.parent / "d71b/d71b_hashes.h").read_text()
-syms_src = (here / "d77_syms.h").read_text().replace("D77_", "D68_")
+hashes_src = (d68 / "d71b_hashes.h").read_text()
+syms_src = (out / "d77_syms.h").read_text().replace("D77_", "D68_")
 usb_inc = (d68 / "d68_usb.inc").read_text()
 
 d77_helpers = f"""

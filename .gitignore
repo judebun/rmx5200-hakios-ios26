@@ -22,3 +22,5 @@ d77_syms.h
 .cache/
 out/
 build/
+__pycache__/
+*.pyc

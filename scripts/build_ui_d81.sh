@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT=/home/jdbn/xun
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="${XUN_ROOT:-$REPO}"
+UL="$REPO/userland"
 B="$ROOT/build"
 OUT="$B/host/lafa-d81/userland"
 mkdir -p "$OUT"
@@ -51,14 +53,14 @@ echo "=== 1. libhakios-cellular.dylib (23G90 Settings sim_fields + MobileGestalt
     -Wl,-U,_MobileGestalt_get_telephonyCapability \
     -Wl,-U,_sandbox_container_path_for_pid \
     -o "$OUT/libhakios-cellular.dylib" \
-    "$ROOT/host-check/d81/cellular_d81.m"
+    "$UL/cellular_d81.m"
 finalize_macho "$OUT/libhakios-cellular.dylib"
 
 echo "=== 2. libhakios-sbcell.dylib (23G90 Dual-SIM status bar) ==="
 "${DYN[@]}" -dynamiclib -install_name /.b/fw/libhakios-sbcell.dylib \
     -framework CoreFoundation -lobjc \
     -o "$OUT/libhakios-sbcell.dylib" \
-    "$ROOT/host-check/d81/sb_cellular_d81.c"
+    "$UL/sb_cellular_d81.c"
 finalize_macho "$OUT/libhakios-sbcell.dylib"
 
 echo "=== 2b. mg_cell (D83AP + telephony + dual-SIM MobileGestalt CacheExtra) ==="
@@ -66,13 +68,13 @@ echo "=== 2b. mg_cell (D83AP + telephony + dual-SIM MobileGestalt CacheExtra) ==
     -Wl,-U,_MGCopyAnswer \
     -Wl,-U,_MGGetBoolAnswer \
     -o "$OUT/mg_cell" \
-    "$ROOT/host-check/d81/mg_cell_d81.c"
+    "$UL/mg_cell_d81.c"
 finalize_macho "$OUT/mg_cell"
 
 echo "=== 2c. net_test (en1 DHCP daemon with IPConfiguration retry) ==="
 "${DYN[@]}" -fobjc-arc -framework Foundation -framework SystemConfiguration -framework Network \
     -o "$OUT/net_test" \
-    "$ROOT/host-check/d81/net_test_d81.m"
+    "$UL/net_test_d81.m"
 finalize_macho "$OUT/net_test"
 
 echo "=== 2d. libhakios-sms.dylib (23G90 Dual-SIM SMS + CTMessageTypeSMS + countryCode + filter bypass + BlastDoor interpose) ==="
@@ -80,28 +82,28 @@ echo "=== 2d. libhakios-sms.dylib (23G90 Dual-SIM SMS + CTMessageTypeSMS + count
     -framework Foundation -lobjc \
     -Wl,-U,_sandbox_check \
     -o "$OUT/libhakios-sms.dylib" \
-    "$ROOT/host-check/d81/inject_sms_d81.m"
+    "$UL/inject_sms_d81.m"
 finalize_macho "$OUT/libhakios-sms.dylib"
 
 echo "=== 2e. libhakios-calls.dylib (23G90 Dual-SIM CallKit provider for /dev/hakios-voice) ==="
 "${DYN[@]}" -O2 -fobjc-arc -dynamiclib -install_name /.b/fw/libhakios-calls.dylib \
     -framework Foundation -lobjc \
     -o "$OUT/libhakios-calls.dylib" \
-    "$ROOT/host-check/d81/inject_calls_d81.m"
+    "$UL/inject_calls_d81.m"
 finalize_macho "$OUT/libhakios-calls.dylib"
 
 echo "=== 2f. libhakios-wallpaper.dylib (CollectionsPoster FPS cap + static stripe rasterizer) ==="
 "${DYN[@]}" -O2 -dynamiclib -install_name /.b/fw/libhakios-wallpaper.dylib \
     -framework Foundation -framework QuartzCore -framework CoreGraphics -lobjc \
     -o "$OUT/libhakios-wallpaper.dylib" \
-    "$ROOT/host-check/d81/inject_wallpaper_d81.m"
+    "$UL/inject_wallpaper_d81.m"
 finalize_macho "$OUT/libhakios-wallpaper.dylib"
 
 echo "=== 2f2. libhakios-bili.dylib (bili-universal VOD SampleBuffer=0 + GPU composite + AV1/VP9 filter) ==="
 "${DYN[@]}" -O2 -dynamiclib -install_name /.b/fw/libhakios-bili.dylib \
     -framework Foundation -framework QuartzCore -framework Metal -framework CoreVideo -framework CoreMedia -framework VideoToolbox -framework AVFoundation -lobjc \
     -o "$OUT/libhakios-bili.dylib" \
-    "$ROOT/host-check/d81/inject_bili_d85.m"
+    "$UL/inject_bili_d85.m"
 finalize_macho "$OUT/libhakios-bili.dylib"
 
 echo "=== 2f3. libhakios-videodec.dylib (HakiOS FFmpeg H.264/HEVC VideoToolbox + VTParavirt decoder) ==="
@@ -138,7 +140,7 @@ echo "=== 2h. libhakios-bt.dylib (bluetoothd + audiomxd controller guard, D84 r7
 "${DYN[@]}" -fobjc-arc -dynamiclib -install_name /.b/fw/libhakios-bt.dylib \
     -framework Foundation \
     -o "$OUT/libhakios-bt.dylib" \
-    "$ROOT/host-check/d81/inject_bt_d84.m"
+    "$UL/inject_bt_d84.m"
 finalize_macho "$OUT/libhakios-bt.dylib"
 
 echo "=== 2i. libhakios-sbbt.dylib (SpringBoard Control Center Bluetooth button) ==="
@@ -151,10 +153,10 @@ finalize_macho "$OUT/libhakios-sbbt.dylib"
 echo "=== 2j. HakiosAudio (AudioServerPlugIn HAL bundle for /dev/hakios-audio, D84 r6 19.2MHz scanner) ==="
 "${DYN[@]}" -DHAKIOS_IOS27 -bundle -framework CoreFoundation \
     -o "$OUT/HakiosAudio" \
-    "$ROOT/host-check/d81/audio_plugin_d84.c"
+    "$UL/audio_plugin_d84.c"
 finalize_macho "$OUT/HakiosAudio"
 
 echo "=== 3. Repack root.img + lafa-d81.img ==="
-cd "$ROOT"
-python3 host-check/d81/build_root_d81.py
-python3 host-check/d81/build_d81.py
+cd "$REPO"
+python3 scripts/build_root_d81.py
+python3 scripts/build_d81.py

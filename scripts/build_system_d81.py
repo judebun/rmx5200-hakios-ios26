@@ -17,7 +17,8 @@ import stat
 import subprocess
 import sys
 
-root_dir = Path("/home/jdbn/xun")
+REPO = Path(__file__).resolve().parents[1]
+root_dir = Path(os.environ.get("XUN_ROOT", str(REPO)))
 b = root_dir / "build"
 seven_z = b / "ios27-system/7zip-26.06/usr/lib/7zip/7z"
 os_dmg = b / "ios26-system/094-95789-090.dmg"

@@ -1,13 +1,15 @@
 """Build D77 standalone UFS/DSU XNU kernel by cloning frozen D75i objects and patching ONLY start.s + bsd_init.c."""
 from pathlib import Path
 import json
+import os
 import re
 import shlex
 import shutil
 import subprocess as sp
 
-here = Path(__file__).resolve().parent
-root = here.parents[1]
+REPO = Path(__file__).resolve().parents[1]
+here = REPO / "kernel"
+root = Path(os.environ.get("XUN_ROOT", str(REPO)))
 B = root / "build"
 D75I = B / "host/lafa-d75i"
 D = B / "host/lafa-d81"
@@ -3123,7 +3125,7 @@ sp.run(argv_a8, cwd=rec_a8["directory"], check=True)
 print("Compiled D80A apple80211.o (suppress spurious wifid 60s PrimaryTimeout leave1 while en0 has IPv4 PASS).")
 
 # 2l. Compile /dev/hakios_fp in-kernel transparent FairPlay per-page decryptor (from nx789j v78)
-nx_dev = Path("/home/jdbn/.gemini/antigravity-cli/brain/2bd2a49f-0724-4cb4-8c00-601013488fbb/scratch/nx789j-hakios-ios26/patches/xnu-12377/added/bsd/dev")
+nx_dev = REPO / "kernel"
 fp_c = nx_dev / "hakios_fairplay.c"
 assert fp_c.is_file(), f"missing {fp_c}"
 argv_fp = list(rec_a8["arguments"])

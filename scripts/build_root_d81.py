@@ -7,7 +7,8 @@ import shutil
 import subprocess as sp
 import sys
 
-root = Path("/home/jdbn/xun")
+REPO = Path(__file__).resolve().parents[1]
+root = Path(os.environ.get("XUN_ROOT", str(REPO)))
 B = root / "build"
 D = B / "host/lafa-d81"
 D.mkdir(parents=True, exist_ok=True)

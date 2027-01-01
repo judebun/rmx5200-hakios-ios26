@@ -22,9 +22,10 @@ import tomllib
 import uuid
 import zlib
 
-here = Path(__file__).resolve().parent
-d68 = here.parent / "d68"
-root = here.parents[1]
+REPO = Path(__file__).resolve().parents[1]
+here = REPO / "scripts"
+d68 = REPO / "uefi"
+root = Path(os.environ.get("XUN_ROOT", str(REPO)))
 B = root / "build"
 mu = B / "Mu-d76b"
 edk = B / "edk-d76b"

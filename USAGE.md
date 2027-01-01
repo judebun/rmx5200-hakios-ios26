@@ -21,7 +21,13 @@
    - `ios-hyper`（HakiOS 用户态/视频/蓝牙组件）与 `UniXNU` / `Mu-Silicium` UEFI 框架
    - **GPU 驱动（Mesa Turnip A8XX + `metal2vulkan` / `HakiosMetal`）**：按上游交叉编译 `libvulkan_freedreno.dylib` 与 `HakiosMetal`，放到 `$XUN_ROOT/build/d71b-ext/obj/`（`build_system_d81.py` 打包系统卷时会自动装入 `/hakios/lib/` 并链接到 `/System/Library/Extensions/HakiosMetal.bundle`）
    - FFmpeg `n7.1`（交叉编译 `h264`/`hevc` 静态库供 `libhakios-videodec.dylib` 使用）
-   - Apple ID / App Store 所需的 Redwood 组件（可参考 [GIT-LINCC/nx789j-hakios-ios26](https://github.com/GIT-LINCC/nx789j-hakios-ios26) 构建 `libredwood26_store.dylib`、`redwood_anisetted`、`redwood_nacd`、`redwood_fpdec`、`libhakios-kcfix.dylib`、`libredwood26_fp.dylib`）
+   - **Apple ID / App Store（Redwood 组件）**：参考 [GIT-LINCC/nx789j-hakios-ios26](https://github.com/GIT-LINCC/nx789j-hakios-ios26)（v78）编译以下 6 个文件并放到 `$XUN_ROOT/apple_id_extracted/out/`，`build_root_d81.py` 会自动打包并注册对应的 LaunchDaemon：
+     - `libredwood26_store.dylib`（Apple ID / App Store 账号与商店注入）
+     - `redwood_anisetted`（Anisette 服务，对应 `com.redwood.anisetted`）
+     - `redwood_nacd`（NAC / 2FA 认证服务，监听本地 `19836` 端口，状态目录 `/private/var/hakios_sapd/nac`）
+     - `redwood_fpdec` + `libredwood26_fp.dylib`（App Store 应用 FairPlay 解密，配合 `kernel/hakios_fairplay.c` 的 `/dev/hakios_fp` 透明按页解密）
+     - `libhakios-kcfix.dylib`（Keychain 适配修复）
+     - 另需由 `userland/inject_sb_23g90.c` 编译 `libhakios-sb.dylib` 供 `build_root_d81.py` 打包。
 4. **从本机原厂固件提取的设备侧文件**：
    - `UFSDxe.efi`（SM8850 UFS 4.1 UEFI 驱动，由引导器从 `payload.fat` 动态加载）
    - 手机 `modem_b` / `bluetooth_b` 分区固件（运行时直接由内核从手机 UFS VFAT 读取，无需重复打包）

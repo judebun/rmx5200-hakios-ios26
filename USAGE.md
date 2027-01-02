@@ -69,34 +69,87 @@ bash scripts/build_ui_d81.sh
 
 ---
 
-## 三、临时引导进入 iOS 26.6.2
+## 三、将系统镜像安装到 DSU（仅首次需要）
 
-1. 将手机重启至 Bootloader（`adb reboot bootloader` 或关机后按音量减 + 电源键）。
-2. 在电脑执行临时引导（**不刷写任何分区**）：
-   ```bash
-   fastboot boot lafa-d85.img
-   ```
-3. 手机将自动完成 UFS 4.1 冷启动并从本机 DSU 分区引导进入 iOS 26.6.2（可全程脱机，无需插电脑）。
-4. **回到原厂 Android**：长按电源键强制重启，手机会自动进入原厂 Android 系统。
+在获得本地 `d81-ios26-system.apfs` 系统镜像后（通过上方 `build_system_d81.py` 生成），使用仓库内置的一键脚本将其写入独立的 Android DSU 分区，**不破坏原厂安卓系统与用户数据**。
+
+### 安装前准备
+1. 手机型号确认：**仅限 realme GT8 Pro（`RMX5200` / `RE6030L1`）**。
+2. 手机已**解锁 Bootloader**，原厂安卓已获取 **Root 权限**（KernelSU / Magisk，并给 ADB Shell 授权 Root）。
+3. 手机开启 **USB 调试**，电脑安装好 `adb` 和 `fastboot`（Android Platform Tools）并加入 `PATH`。
+4. 手机 `/data` 剩余空间充足（创建 `64 GB` DSU 建议预留 `85 GB` 以上；创建 `128 GB` DSU 建议预留 `150 GB` 以上）。
+
+### Windows 用户
+将 `scripts/gt8-install-dsu.bat` 与 `d81-ios26-system.apfs` 放在同一目录，手机开机停留在原厂安卓桌面并连接电脑：
+- **拖拽安装（最简单）**：直接将 `d81-ios26-system.apfs` 拖到 `gt8-install-dsu.bat` 图标上松开（默认创建 `64 GB` DSU）。
+- **命令行安装**（可指定 `64` 或 `128` GB）：
+  ```bat
+  gt8-install-dsu.bat d81-ios26-system.apfs 64
+  ```
+
+### Linux / macOS 用户
+```bash
+bash scripts/gt8-install-dsu.sh d81-ios26-system.apfs 64
+```
+（需要 `128 GB` 空间把最后的 `64` 改成 `128` 即可。）
+
+### 安装过程与收尾说明
+1. 脚本会自动检查机型、Root 权限与剩余空间，按 `1 GB` 分片推送系统镜像到手机（规避 `adb push` 4GB 限制）并进行 SHA-256 校验；
+2. 随后自动调用 `gsi_tool install` 创建 DSU（耗时约 **2~5 分钟**，期间请勿拔线）；
+3. 创建完成后脚本会自动执行 `gsi_tool disable` 并清理临时文件，确保手机日常重启依然默认进入原厂安卓；
+4. 若安装末尾手机短暂重启或 ADB 断开，等手机回到安卓桌面重新连线后执行收尾命令即可：
+   - Windows：`gt8-install-dsu.bat --finish`
+   - Linux / macOS：`bash scripts/gt8-install-dsu.sh --finish`
 
 ---
 
-## 四、可选：通过 USB 抓取无限实时日志
+## 四、临时引导进入 iOS 26.6.2 & 回到原厂 / 卸载
 
-1. 编译宿主机日志工具：
+DSU 安装完成后，以后每次想进入 iOS 只需执行临时引导：
+
+1. 将手机重启至 Fastboot 模式（`adb reboot bootloader` 或关机后按住音量减 + 电源键）。
+2. 在电脑执行临时引导（**注意是 `boot` 不是 `flash`，不刷写任何分区**）：
+   ```bash
+   fastboot boot lafa-d85.img
+   ```
+3. 手机将自动完成 UFS 4.1 冷启动并从本机 DSU 分区进入 iOS 26.6.2（进入后可拔掉数据线完全脱机使用，数据持久保存在 DSU 分区中）。
+4. **回到原厂 Android**：长按电源键强制重启，手机会自动回到原厂系统。
+5. **彻底卸载并回收空间**（在原厂安卓桌面连接电脑执行）：
+   ```bash
+   adb shell su -c "gsi_tool wipe"
+   ```
+   执行后会一键删除 DSU 分区并完整回收占用的 64 / 128 GB 空间。
+
+---
+
+## 五、可选：通过 USB 抓取无限实时日志
+
+1. 编译宿主机日志工具（Linux / Windows 均可直接编译）：
    ```bash
    go build -o lafa-d71b-send tools/client71b.go
+   # Windows 交叉编译：
+   GOOS=windows GOARCH=amd64 go build -o lafa-d71b-send.exe tools/client71b.go
    ```
-2. 手机运行 iOS 期间插上电脑 USB，执行：
-   ```bash
-   ./lafa-d71b-send -log-only -log d85-phone.log
-   ```
-3. 日志支持**无限容量持续输出**（Core 0 内置 16 MB 环形缓冲，按 `Ctrl+C` 停止）。
+2. 引导进入 iOS 后保持数据线连接电脑（支持开机前先运行等待，或进入桌面后再插线抓取；按 `Ctrl+C` 停止）：
+   - **Windows（PowerShell）**：
+     ```powershell
+     .\lafa-d71b-send.exe -log-only -log d85-phone.log
+     ```
+   - **Windows（CMD 命令提示符）**：
+     ```bat
+     lafa-d71b-send.exe -log-only -log d85-phone.log
+     ```
+   - **Linux**：
+     ```bash
+     ./lafa-d71b-send -log-only -log d85-phone.log
+     ```
+   > 说明：需确保电脑已安装 `fastboot` 并加入 `PATH`（Windows 也可直接将 `lafa-d71b-send.exe` 放入包含 `fastboot.exe` 的 `platform-tools` 文件夹内运行）。
+3. 日志支持**无限容量持续输出**（Core 0 内置 16 MB 环形缓冲）。
 4. **快充功率日志回放**：拔掉电脑插公版 PPS/UFCS 快充头充电 10–20 秒，再插回电脑运行上述命令，内核会自动回放刚才那次快充的实时电压、电流、瓦数与温度曲线。
 
 ---
 
-## 五、日常使用说明
+## 六、日常使用说明
 
 - **双卡流量切换**：下拉控制中心（QS）长按蜂窝数据图标，可直接在双卡之间切换数据卡。
 - **快充**：插上公版 USB-PD PPS（如酷态科等，最高 ~45W）或公版 UFCS 充电器（~40W）会自动握手开启直充旁路，满血温度阈值 `<45°C`，`45°C/48°C` 分级降流，`50°C` 安全退回主降压（底层保留 SOCCP 硬件 JEITA 保护）。

@@ -18,9 +18,9 @@
 
 ---
 
-## 二、核心技术突破（截至 D85 r32）
+## 二、核心技术突破（截至 D85 r33）
 
-1. **UFS 4.1 + Android DSU 独立启动**：冷启动高通 SM8850 UFS 4.1（SMMU CB2 1:1 映射），自动扫描 GPT / `lp_metadata` 挂载持久化 APFS 根卷与 `/private/var`，完全脱离 PC 传镜像。
+1. **UFS 4.1 + Android DSU 独立启动**：冷启动高通 SM8850 UFS 4.1（SMMU CB2 1:1 映射），自动扫描 GPT（LUN 0/4/5）与 `lp_metadata` 挂载持久化 APFS 根卷与 `/private/var`，完全脱离 PC 传镜像；自动检测 A/B 激活槽位并只读载入每台手机自己的 LUN 5 EFS（`modemst1/modemst2/fsc/fsg`）。
 2. **真 5G NR / 4G LTE 双卡双待**：SM8850 MPSS 基带、IPA 数据通路、状态栏双卡信号与 5G 图标、短信/通话框架，以及控制中心（QS）双卡流量卡实时切换。
 3. **120Hz 硬件直出 + 多图层高速合成**：BOE AE084 面板（1179×2556 @ 460 ppi）支持 DPU 硬件直出 `fb_direct`（最高 120Hz）；针对视频/画中画等多图层场景启用 `fb_double=1` 可缓存内存 4 核高速合成，配合 `HakiosMetal` (`metal2vulkan` + Mesa Turnip) 驱动 GPU 渲染。
 4. **全系统视频播放与 HDR→SDR 适配**：接入 HakiOS FFmpeg 视频解码层（`libhakios-videodec.dylib`，支持 H.264 / HEVC 8-bit & 10-bit）；实现 B 站零拷贝 `IJKSampleBufferWrapView` 直出、抖音 8/10-bit 流畅播放及 EDR→SDR 色调映射（修复 10-bit HDR 过曝）。
@@ -31,7 +31,7 @@
 
 ---
 
-## 三、硬件适配状态矩阵（D85 r32）
+## 三、硬件适配状态矩阵（D85 r33）
 
 | 模块 | 状态 | 说明 |
 | --- | --- | --- |

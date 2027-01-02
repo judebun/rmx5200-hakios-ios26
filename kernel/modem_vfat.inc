@@ -294,11 +294,33 @@ vfat_find_in_dir(struct vfat_vol *v, bool fixed_root, uint32_t start_clus, const
 	return out->found;
 }
 
+static void
+modem_vfat_pick_slots(const char **first, const char **second)
+{
+#ifndef MODEM_VFAT_HOST_TEST
+	char mslot[8] = { 0 };
+	if (PE_parse_boot_argn("mslot", mslot, sizeof(mslot)) && (mslot[0] == 'a' || mslot[0] == 'A')) {
+		*first = "modem_a";
+		*second = "modem_b";
+		return;
+	}
+#endif
+	*first = "modem_b";
+	*second = "modem_a";
+}
+
 static bool
 modem_vfat_ready(void)
 {
 	uint64_t bytes = 0;
-	return hakios_ufs_read_partition("modem_b", 0, NULL, 0, &bytes) == 0 && bytes >= 4096;
+	const char *first = NULL, *second = NULL;
+
+	modem_vfat_pick_slots(&first, &second);
+	if (hakios_ufs_read_partition(first, 0, NULL, 0, &bytes) == 0 && bytes >= 4096) {
+		return true;
+	}
+	bytes = 0;
+	return hakios_ufs_read_partition(second, 0, NULL, 0, &bytes) == 0 && bytes >= 4096;
 }
 
 const uint8_t *hakios_modem_vfat_read_path(const char *relpath, uint64_t *size_out);
@@ -311,6 +333,8 @@ hakios_modem_vfat_read_path(const char *relpath, uint64_t *size_out)
 	bool at_fixed_root;
 	uint32_t dir_clus;
 	const char *p = relpath;
+	const char *first = NULL, *second = NULL;
+	static bool logged_slot = false;
 
 	if (relpath == NULL || *relpath == 0) {
 		return NULL;
@@ -319,10 +343,17 @@ hakios_modem_vfat_read_path(const char *relpath, uint64_t *size_out)
 	if (v == NULL) {
 		return NULL;
 	}
-	if (!vfat_mount(v, "modem_b")) {
+	modem_vfat_pick_slots(&first, &second);
+	if (!vfat_mount(v, first) && !vfat_mount(v, second)) {
 		vfat_free(v, sizeof(*v));
 		return NULL;
 	}
+#ifndef MODEM_VFAT_HOST_TEST
+	if (!logged_slot) {
+		logged_slot = true;
+		printf("hakios: modem VFAT mounted %s (%llu bytes)\n", v->part, (unsigned long long)v->part_bytes);
+	}
+#endif
 	while (*p == '/') {
 		p++;
 	}

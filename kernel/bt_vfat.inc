@@ -535,19 +535,27 @@ bt_vfat_read(const char *name, uint64_t *size_out)
 	if (v == NULL) {
 		return NULL;
 	}
-	/* Wait up to 10 s for UFS bluetooth_b / bluetooth_a if needed */
+	/* Wait up to 10 s for UFS active bluetooth_<slot> (with fallback to other slot) */
+	const char *bt_first = "bluetooth_b", *bt_second = "bluetooth_a";
+	{
+		char mslot[8] = { 0 };
+		if (PE_parse_boot_argn("mslot", mslot, sizeof(mslot)) && (mslot[0] == 'a' || mslot[0] == 'A')) {
+			bt_first = "bluetooth_a";
+			bt_second = "bluetooth_b";
+		}
+	}
 	bool mounted = false;
 	for (unsigned tries = 0; tries < 50 && !mounted; tries++) {
-		if (btv_mount(v, "bluetooth_b") || btv_mount(v, "bluetooth_a")) {
+		if (btv_mount(v, bt_first) || btv_mount(v, bt_second)) {
 			mounted = true;
 			break;
 		}
 		if (tries == 0) {
 			uint64_t pb = 0, pa = 0;
-			int rcb = hakios_ufs_read_partition("bluetooth_b", 0, NULL, 0, &pb);
-			int rca = hakios_ufs_read_partition("bluetooth_a", 0, NULL, 0, &pa);
-			hakios_say("bt-vfat: mount retry: bluetooth_b rc=%d (%llu B), bluetooth_a rc=%d (%llu B)\n",
-			    rcb, (unsigned long long)pb, rca, (unsigned long long)pa);
+			int rcb = hakios_ufs_read_partition(bt_first, 0, NULL, 0, &pb);
+			int rca = hakios_ufs_read_partition(bt_second, 0, NULL, 0, &pa);
+			hakios_say("bt-vfat: mount retry: %s rc=%d (%llu B), %s rc=%d (%llu B)\n",
+			    bt_first, rcb, (unsigned long long)pb, bt_second, rca, (unsigned long long)pa);
 		}
 		sleep_ms(200);
 	}

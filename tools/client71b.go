@@ -1,18 +1,20 @@
-// Standalone D68 Windows/Linux unified USB sender + live XNU log viewer.
+// Standalone D68/D85 Windows/Linux unified USB sender + live XNU log viewer.
 // Phase 1: Streams 4.83 GiB d71b-system.apfs (619 chunks) to "lafa-d68" with auto-resume/retry.
 // Phase 2: Seamlessly switches to live XNU loader_log tailing over the same USB cable!
-// Also supports -log-only to re-attach to an already-running iOS 27 phone.
+// Also supports -log-only to re-attach to an already-running iOS phone.
 package main
 
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +30,24 @@ const (
 )
 
 var fastbootBin string
+
+func findFastboot() (string, error) {
+	p, err := exec.LookPath("fastboot")
+	if err == nil || errors.Is(err, exec.ErrDot) {
+		return filepath.Abs(p)
+	}
+	if exe, e := os.Executable(); e == nil {
+		name := "fastboot"
+		if runtime.GOOS == "windows" {
+			name = "fastboot.exe"
+		}
+		cand := filepath.Join(filepath.Dir(exe), name)
+		if st, e2 := os.Stat(cand); e2 == nil && !st.IsDir() {
+			return filepath.Abs(cand)
+		}
+	}
+	return "", err
+}
 
 func runFastboot(timeoutSec int, args ...string) (string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSec)*time.Second)
@@ -188,7 +208,7 @@ func runPhase1Upload(filePath string, retries int) error {
 				block+1, d68ChunkCount, float64(block+1)*100.0/float64(d68ChunkCount), mbps, dt, eta)
 		}
 	}
-	fmt.Printf("\nD68 TRANSFER COMPLETE: %d blocks, %d bytes verified by device in %.1fs! Phone is booting iOS 27 on Oryon Prime Core 0x10100.\n",
+	fmt.Printf("\nD68 TRANSFER COMPLETE: %d blocks, %d bytes verified by device in %.1fs! Phone is booting iOS on Oryon Prime Core 0x10100.\n",
 		d68ChunkCount, d68TotalBytes, time.Since(t0).Seconds())
 	return nil
 }
@@ -210,7 +230,7 @@ func parseLen(status string) (int, int) {
 }
 
 func runPhase2LiveLog(logPath string, pollMs int, stopPattern string, exitOnStop bool) error {
-	fmt.Printf("=== Phase 2: Streaming live XNU / iOS 27 log -> %s (Ctrl+C to stop) ===\n", logPath)
+	fmt.Printf("=== Phase 2: Streaming live XNU / iOS log -> %s (Ctrl+C to stop) ===\n", logPath)
 	f, err := os.Create(logPath)
 	if err != nil {
 		return err
@@ -264,7 +284,7 @@ func runPhase2LiveLog(logPath string, pollMs int, stopPattern string, exitOnStop
 
 func main() {
 	filePath := flag.String("file", "d71b-system.apfs", "path to local 4.83 GiB d71b-system.apfs")
-	logPath := flag.String("log", "d68-phone.log", "local file to save live XNU/iOS 27 USB log")
+	logPath := flag.String("log", "d85-phone.log", "local file to save live XNU/iOS USB log")
 	skipHash := flag.Bool("skip-hash", false, "skip local pre-transfer SHA-256 check (device still verifies every chunk + whole volume)")
 	logOnly := flag.Bool("log-only", false, "skip Phase 1 upload and attach directly to live XNU USB log")
 	waitSec := flag.Int("wait", 180, "seconds to wait for lafa-d68 USB device")
@@ -276,12 +296,11 @@ func main() {
 	flag.Parse()
 
 	var err error
-	fastbootBin, err = exec.LookPath("fastboot")
+	fastbootBin, err = findFastboot()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "ERROR: fastboot not found in PATH")
+		fmt.Fprintln(os.Stderr, "ERROR: fastboot not found in PATH or beside executable")
 		os.Exit(1)
 	}
-	fastbootBin, _ = filepath.Abs(fastbootBin)
 
 	if *cancelMode {
 		if err := checkDevice(); err != nil {
@@ -303,7 +322,7 @@ func main() {
 		}
 	}
 
-	fmt.Printf("Waiting up to %ds for USB device %s (select menu item 2: 68 IOS27 DESKTOP)...\n", *waitSec, d68Serial)
+	fmt.Printf("Waiting up to %ds for USB device %s (boot phone with fastboot boot lafa-d85.img)...\n", *waitSec, d68Serial)
 	deadline := time.Now().Add(time.Duration(*waitSec) * time.Second)
 	for {
 		if err := checkDevice(); err == nil {

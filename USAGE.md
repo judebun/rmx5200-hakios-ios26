@@ -30,7 +30,7 @@
      - 另需由 `userland/inject_sb_23g90.c` 编译 `libhakios-sb.dylib` 供 `build_root_d81.py` 打包。
 4. **从本机原厂固件提取的设备侧文件**：
    - `UFSDxe.efi`（SM8850 UFS 4.1 UEFI 驱动，由引导器从 `payload.fat` 动态加载）
-   - 手机 `modem_b` / `bluetooth_b` 分区固件（运行时直接由内核从手机 UFS VFAT 读取，无需重复打包）
+   - 手机激活槽位的 `modem_a/b`、`bluetooth_a/b` 及 LUN 5 EFS（`modemst1/modemst2/fsc/fsg`）分区固件与校准数据（运行时均由内核直接从本机 UFS 只读载入内存，无需打包、绝不回写）
 
 ---
 

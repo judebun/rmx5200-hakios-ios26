@@ -513,6 +513,7 @@ STATIC EFI_STATUS
 D77InitUfsAndDsu (
   IN CONST UNIXNU_LOADER_BOOT_REQUEST *Request,
   OUT UINT64                          *OutSharedPa,
+  OUT CHAR8                           *OutActiveSlot,
   IN OUT CHAR8                        *Log,
   IN OUT UINTN                        *LogLen,
   IN UINTN                             LogCap
@@ -531,8 +532,11 @@ D77InitUfsAndDsu (
   UINT64               MetaLba = 0, MetaBlocks = 0, DataLba = 0, DataBlocks = 0;
   UINT64               DsuBytes = 0, DsuFirstSec = 0;
   BOOLEAN              DsuFound = FALSE;
+  CHAR8                ActiveSlot = 0;
+  CHAR8                ModemSlot = 0;
 
   *OutSharedPa = 0;
+  if (OutActiveSlot != NULL) {{ *OutActiveSlot = 'b'; }}
   D68DrawLine (L"D77 STEP 1: UFS 4.1 BRING-UP...", 0);
 
   /* Allocate persistent low-DRAM DMA/shared areas (strictly outside XNU high-RAM window, 16 KiB aligned!). */
@@ -621,12 +625,12 @@ D77InitUfsAndDsu (
   }}
   (VOID)D77UfsExecRo (DmaBase, DmaPa, D77_WLUN_DEVICE, 0x1B, 0, 0);
 
-  /* 4. Enumerate LUN 0 & LUN 4 capacity + GPT entries into Lb->Part[]. */
-  D68DrawLine (L"D77 STEP 2: SCAN LUN0/LUN4 GPT...", 1);
+  /* 4. Enumerate LUN 0, LUN 4 & LUN 5 (EFS read-only) capacity + GPT entries into Lb->Part[]. */
+  D68DrawLine (L"D77 STEP 2: SCAN LUN0/4/5 GPT...", 1);
   {{
-    STATIC CONST UINT8 Luns[2] = {{ 0, 4 }};
+    STATIC CONST UINT8 Luns[3] = {{ 0, 4, 5 }};
     UINTN Li;
-    for (Li = 0; Li < 2; ++Li) {{
+    for (Li = 0; Li < 3; ++Li) {{
       UINT8  Lun = Luns[Li];
       UINT8 *Data = DmaBase + 0x2000;
       UINT64 LunBlocks = 0;
@@ -635,10 +639,23 @@ D77InitUfsAndDsu (
         (VOID)D77UfsExecRo (DmaBase, DmaPa, Lun, 0x00, 0, 0);
       }}
       if (D77UfsExecRo (DmaBase, DmaPa, Lun, 0x25, 0, 0) != 0) {{
+        if (Lun == 5) {{
+          D68AppendStr (Log, LogLen, LogCap, "D85_WARN: LUN5 RCAP10 failed (skipping)\\n");
+          continue;
+        }}
         D68AppendStr (Log, LogLen, LogCap, "D77_ERR: RCAP10 failed\\n");
         return EFI_DEVICE_ERROR;
       }}
       LunBlocks = ((UINT64)(((UINT32)Data[0] << 24) | ((UINT32)Data[1] << 16) | ((UINT32)Data[2] << 8) | Data[3])) + 1ULL;
+
+      if (D77UfsExecRo (DmaBase, DmaPa, Lun, 0x28, 1, 1) != 0 || CompareMem (Data, "EFI PART", 8) != 0) {{
+        if (Lun == 5) {{
+          D68AppendStr (Log, LogLen, LogCap, "D85_WARN: LUN5 GPT header read failed (skipping)\\n");
+          continue;
+        }}
+        D68AppendStr (Log, LogLen, LogCap, "D77_ERR: GPT header read failed\\n");
+        return EFI_DEVICE_ERROR;
+      }}
 
       if (Lb->Parts < D77_BLOCK_MAX_PARTS) {{
         D77_LOADER_BLOCK_PART *Up = &Lb->Part[Lb->Parts++];
@@ -650,18 +667,19 @@ D77InitUfsAndDsu (
         Up->Lun       = Lun;
         Up->Flags     = D77_BLOCK_PART_UNIT;
       }}
-
-      if (D77UfsExecRo (DmaBase, DmaPa, Lun, 0x28, 1, 1) != 0 || CompareMem (Data, "EFI PART", 8) != 0) {{
-        D68AppendStr (Log, LogLen, LogCap, "D77_ERR: GPT header read failed\\n");
-        return EFI_DEVICE_ERROR;
-      }}
       {{
         UINT64 EntLba = D77Le64 (Data + 72);
         UINT32 NumEnt = D77Le32 (Data + 80);
         UINT32 EntSz  = D77Le32 (Data + 84);
         UINT32 Blks   = (NumEnt * EntSz + 4095U) / 4096U;
-        if (EntSz != 128 || NumEnt == 0 || NumEnt > 256 || Blks > 16) {{ return EFI_DEVICE_ERROR; }}
-        if (D77UfsExecRo (DmaBase, DmaPa, Lun, 0x28, (UINT32)EntLba, Blks) != 0) {{ return EFI_DEVICE_ERROR; }}
+        if (EntSz != 128 || NumEnt == 0 || NumEnt > 256 || Blks > 16) {{
+          if (Lun == 5) {{ continue; }}
+          return EFI_DEVICE_ERROR;
+        }}
+        if (D77UfsExecRo (DmaBase, DmaPa, Lun, 0x28, (UINT32)EntLba, Blks) != 0) {{
+          if (Lun == 5) {{ continue; }}
+          return EFI_DEVICE_ERROR;
+        }}
         for (UINTN E = 0; E < NumEnt && Lb->Parts < D77_BLOCK_MAX_PARTS - 1; ++E) {{
           CONST UINT8 *Ent = Data + E * EntSz;
           UINTN C, Nz = 0;
@@ -675,9 +693,18 @@ D77InitUfsAndDsu (
             PName[C] = (Ch < 128) ? (CHAR8)Ch : '?';
           }}
           if (PName[0] == 0) {{ continue; }}
+          if (Lun == 5) {{
+            if (AsciiStrCmp (PName, "modemst1") != 0 &&
+                AsciiStrCmp (PName, "modemst2") != 0 &&
+                AsciiStrCmp (PName, "fsc") != 0 &&
+                AsciiStrCmp (PName, "fsg") != 0) {{
+              continue;
+            }}
+          }}
           {{
             UINT64 FirstLba = D77Le64 (Ent + 32);
             UINT64 LastLba  = D77Le64 (Ent + 40);
+            UINT64 Attr     = D77Le64 (Ent + 48);
             UINT64 PBlks    = (LastLba >= FirstLba) ? (LastLba - FirstLba + 1ULL) : 0;
             D77_LOADER_BLOCK_PART *Pp = &Lb->Part[Lb->Parts++];
             CopyMem (Pp->Name, PName, sizeof (PName));
@@ -689,11 +716,19 @@ D77InitUfsAndDsu (
             Pp->Flags     = 0;
             if (Lun == 0 && AsciiStrCmp (PName, "metadata") == 0) {{ MetaLba = FirstLba; MetaBlocks = PBlks; }}
             if (Lun == 0 && AsciiStrCmp (PName, "userdata") == 0) {{ DataLba = FirstLba; DataBlocks = PBlks; }}
+            if (Lun == 4 && ((Attr & (1ULL << 50)) != 0)) {{
+              if (AsciiStrCmp (PName, "boot_a") == 0) {{ ActiveSlot = 'a'; }}
+              else if (AsciiStrCmp (PName, "boot_b") == 0) {{ ActiveSlot = 'b'; }}
+              else if (AsciiStrCmp (PName, "modem_a") == 0) {{ ModemSlot = 'a'; }}
+              else if (AsciiStrCmp (PName, "modem_b") == 0) {{ ModemSlot = 'b'; }}
+            }}
           }}
         }}
       }}
     }}
   }}
+  if (ActiveSlot == 0) {{ ActiveSlot = (ModemSlot != 0) ? ModemSlot : 'b'; }}
+  if (OutActiveSlot != NULL) {{ *OutActiveSlot = ActiveSlot; }}
 
   if (MetaLba == 0 || MetaBlocks < 512 || DataLba == 0 || DataBlocks == 0) {{
     D68AppendStr (Log, LogLen, LogCap, "D77_ERR: metadata or userdata missing\\n");
@@ -815,6 +850,13 @@ D77InitUfsAndDsu (
   D68AppendHex (Log, LogLen, LogCap, AreaPa, 8);
   D68AppendStr (Log, LogLen, LogCap, " uefi_ba=0x");
   D68AppendHex (Log, LogLen, LogCap, DmaPa, 8);
+  D68AppendStr (Log, LogLen, LogCap, " slot=");
+  {{
+    CHAR8 SlotStr[2];
+    SlotStr[0] = ActiveSlot;
+    SlotStr[1] = 0;
+    D68AppendStr (Log, LogLen, LogCap, SlotStr);
+  }}
   D68AppendStr (Log, LogLen, LogCap, "\\n");
 
   D68DrawLine (L"D77 UFS+DSU NXSB OK! LAUNCHING XNU...", 2);
@@ -921,7 +963,8 @@ ufs_hook = """
   D77Core0Log = AllocateZeroPool (16384);
   if (D77Core0Log == NULL) { Status = EFI_OUT_OF_RESOURCES; goto Fail; }
   if (AsciiStrStr (CommandLine, "lafa.d81=1") != NULL) {
-    Status = D77InitUfsAndDsu (Request, &D77UfsSharedPa, D77Core0Log, &D77Core0LogLen, 16384);
+    CHAR8 D85ActiveSlot = 'b';
+    Status = D77InitUfsAndDsu (Request, &D77UfsSharedPa, &D85ActiveSlot, D77Core0Log, &D77Core0LogLen, 16384);
     if (EFI_ERROR (Status)) {
       CHAR16 ErrLine[48];
       UnicodeSPrint (ErrLine, sizeof (ErrLine), L"D77 UFS/DSU ERR 0x%lx", (UINT64)Status);
@@ -955,11 +998,15 @@ ufs_hook = """
     }
     {
       UINTN CurLen = AsciiStrLen (CommandLine);
+      CHAR8 SlotArg[10];
+      SlotArg[0] = ' '; SlotArg[1] = 'm'; SlotArg[2] = 's'; SlotArg[3] = 'l';
+      SlotArg[4] = 'o'; SlotArg[5] = 't'; SlotArg[6] = '='; SlotArg[7] = D85ActiveSlot; SlotArg[8] = 0;
       D68AppendStr (CommandLine, &CurLen, sizeof (CommandLine), " ufs_shared_pa=0x");
       D68AppendHex (CommandLine, &CurLen, sizeof (CommandLine), D77UfsSharedPa, 1);
+      D68AppendStr (CommandLine, &CurLen, sizeof (CommandLine), SlotArg);
       D68AppendStr (D77Core0Log, &D77Core0LogLen, 16384, "D85_ARGS len=");
       D68AppendDec (D77Core0Log, &D77Core0LogLen, 16384, CurLen);
-      D68AppendStr (D77Core0Log, &D77Core0LogLen, 16384, " rev=r32\\n");
+      D68AppendStr (D77Core0Log, &D77Core0LogLen, 16384, " rev=r33\\n");
     }
   }
 """ + anchor_cmdline_copy

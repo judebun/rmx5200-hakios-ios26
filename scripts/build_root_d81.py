@@ -40,14 +40,10 @@ fw_copies = [
 for src_p, dst_name in fw_copies:
     assert src_p.is_file(), f"missing {src_p}"
     shutil.copyfile(src_p, fw_dir / dst_name)
-(fw_dir / "wlan_mac.bin").write_text("wlan0=c04327eb894d\n")
+(fw_dir / "wlan_mac.bin").write_text("wlan0=02a852008501\n")
 
-# D80: Read-only EFS copies for mpss.c rmtfs_load() (kept strictly in RAM; physical LUN 5 sdf is NEVER touched)
-efs_src = root / "gt8-modem-fw/efs"
-for efs_name in ("modemst1.img", "modemst2.img", "fsc.img", "fsg.img"):
-    p = efs_src / efs_name
-    assert p.is_file(), f"missing {p}"
-    shutil.copyfile(p, fw_dir / efs_name)
+# D85 r33: EFS (modemst1/modemst2/fsc/fsg) is now read dynamically read-only from each phone's own UFS LUN 5
+# into RAM by mpss.c rmtfs_load() — NEVER embed a single device's EFS in root.img!
 
 # D80: Cellular userland dylibs + en1 DHCP daemon + mg_cell (arm64e, pacstrip + ldid -S, world-executable at /.b/fw/)
 ul_src = D / "userland"

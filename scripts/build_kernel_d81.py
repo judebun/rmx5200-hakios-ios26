@@ -927,6 +927,55 @@ new_attach_rmtfs = "\tprintf(\"mpss: popsicle: the modem's files: %u of 4 loaded
 assert mpss_src.count(old_attach_rmtfs) == 1
 mpss_src = mpss_src.replace(old_attach_rmtfs, new_attach_rmtfs)
 
+# D85 r33: Read each phone's own EFS (modemst1/modemst2/fsc/fsg) read-only from UFS LUN 5 into RAM FIRST!
+# Never bake a single device's hardware-encrypted EFS into root.img (causes CAL/factory-test crash on other phones).
+old_rmtfs_branch = (
+    "\tif (popsicle_attach) {\n"
+    "\t\textern const uint8_t *hakios_image_file(const char *dir, const char *name, uint64_t *size, int *disk_out);\n"
+    "\n"
+    "\t\tfor (unsigned f = 0; f < 4; f++) {\n"
+    "\t\t\tchar name[24];\n"
+    "\t\t\tuint64_t size = 0, ours = 0;\n"
+    "\t\t\tconst uint8_t *file;\n"
+    "\n"
+    "\t\t\tsnprintf(name, sizeof(name), \"%s.img\", rmtfs_files[f].partition);"
+)
+new_rmtfs_branch = (
+    "\tif (popsicle_attach) {\n"
+    "\t\textern const uint8_t *hakios_image_file(const char *dir, const char *name, uint64_t *size, int *disk_out);\n"
+    "\n"
+    "\t\tfor (unsigned f = 0; f < 4; f++) {\n"
+    "\t\t\tchar name[24];\n"
+    "\t\t\tuint64_t size = 0, ours = 0;\n"
+    "\t\t\tconst uint8_t *file = NULL;\n"
+    "\t\t\tint uerr = hakios_ufs_read_partition(rmtfs_files[f].partition, 0, NULL, 0, &size);\n"
+    "\n"
+    "\t\t\tif (uerr == 0 && size > 0 && size <= (64u << 20)) {\n"
+    "\t\t\t\tif (rmtfs_files[f].data == NULL || rmtfs_files[f].size != size) {\n"
+    "\t\t\t\t\tif (rmtfs_files[f].data != NULL) {\n"
+    "\t\t\t\t\t\tkfree_data(rmtfs_files[f].data, rmtfs_files[f].size);\n"
+    "\t\t\t\t\t}\n"
+    "\t\t\t\t\trmtfs_files[f].data = kalloc_data(size, Z_WAITOK | Z_ZERO);\n"
+    "\t\t\t\t\trmtfs_files[f].size = rmtfs_files[f].data == NULL ? 0 : size;\n"
+    "\t\t\t\t}\n"
+    "\t\t\t\tif (rmtfs_files[f].data != NULL) {\n"
+    "\t\t\t\t\tuerr = hakios_ufs_read_partition(rmtfs_files[f].partition, 0, rmtfs_files[f].data, size, NULL);\n"
+    "\t\t\t\t\tif (uerr == 0) {\n"
+    "\t\t\t\t\t\tprintf(\"mpss: %u: %s (%s): %llu bytes read-only from UFS LUN 5 into RAM (nothing written back)\\n\",\n"
+    "\t\t\t\t\t\t    step, rmtfs_files[f].partition, rmtfs_files[f].path, size);\n"
+    "\t\t\t\t\t\tloaded++;\n"
+    "\t\t\t\t\t\tcontinue;\n"
+    "\t\t\t\t\t}\n"
+    "\t\t\t\t}\n"
+    "\t\t\t}\n"
+    "\t\t\tprintf(\"mpss: %u: UFS read of %s failed (err=%d, size=%llu), trying fw fallback\\n\",\n"
+    "\t\t\t    step, rmtfs_files[f].partition, uerr, size);\n"
+    "\t\t\tsize = 0;\n"
+    "\t\t\tsnprintf(name, sizeof(name), \"%s.img\", rmtfs_files[f].partition);"
+)
+assert mpss_src.count(old_rmtfs_branch) == 1
+mpss_src = mpss_src.replace(old_rmtfs_branch, new_rmtfs_branch)
+
 # D81: Dual-SIM DSDS + Data-SIM switching in mpss.c
 old_ident_vars = 'static char cellular_imei[24], cellular_imei2[24], cellular_iccid[24], cellular_eid[40];'
 new_ident_vars = (
